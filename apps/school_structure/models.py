@@ -27,6 +27,11 @@ class Term(models.Model):
 
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name="terms")
     name = models.CharField(max_length=10, choices=TermName.choices)
+    start_date = models.DateField(null=True, blank=True, help_text="First day of the term.")
+    end_date = models.DateField(null=True, blank=True, help_text="Last day of the term.")
+    next_term_begins = models.DateField(
+        null=True, blank=True, help_text="Resumption date shown on the report card."
+    )
     is_current = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

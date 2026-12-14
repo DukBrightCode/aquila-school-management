@@ -207,7 +207,15 @@ class StudentReportRemark(models.Model):
     
 class Skill(models.Model):
     """Master list. Teachers can add to it; nothing is hard-coded."""
+    class Category(models.TextChoices):
+        AFFECTIVE = "AFFECTIVE", "Affective"
+        PSYCHOMOTOR = "PSYCHOMOTOR", "Psychomotor"
+
     name = models.CharField(max_length=100, unique=True)
+    category = models.CharField(
+        max_length=12, choices=Category.choices, default=Category.AFFECTIVE,
+        help_text="Which panel of the full-term report card this skill appears in.",
+    )
     is_active = models.BooleanField(default=True)        # hide instead of delete
     display_order = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(
@@ -312,4 +320,23 @@ class ResultRelease(models.Model):
     def __str__(self):
         state = "released" if self.is_released else "not released"
         return f"{self.class_arm} - {self.term} - {self.get_exam_type_display()}: {state}"
+    
+
+class HeadOfSchool(models.Model):
+    name = models.CharField(max_length=150)
+    title = models.CharField(max_length=100, default="Head of School")
+    # Stored in the database as a small image (data URI) so it survives redeploys.
+    signature_data = models.TextField(blank=True, editable=False)
+    is_current = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name_plural = "Head of school"
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_current:
+            HeadOfSchool.objects.filter(is_current=True).exclude(pk=self.pk).update(is_current=False)
+
+    def __str__(self):
+        return f"{self.name} ({self.title})"
 

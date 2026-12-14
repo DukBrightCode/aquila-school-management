@@ -35,5 +35,7 @@ urlpatterns = [
     path("streams/class/", views.class_streams, name="class_streams"),
     path("position/<int:class_arm_id>/toggle/", views.toggle_class_position, name="toggle_class_position"),
     path("electives/class/", views.class_electives, name="class_electives"),
+    path("class-results/<int:class_arm_id>/<int:term_id>/<str:exam_type>/print/",
+         views.class_report_cards_print, name="class_report_cards_print"),
 ]
     

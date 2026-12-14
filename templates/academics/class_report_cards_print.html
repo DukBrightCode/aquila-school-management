@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Terminal Reports - {{ arm }}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&display=swap"
+              rel="stylesheet">
+        {% include "academics/_report_full_styles.html" %}
+    </head>
+    <body>
+        <div class="bar no-print">
+            <button type="button"
+                    onclick="window.print()">Print / Save as PDF ({{ count }} report{{ count|pluralize }})</button>
+            <a href="{% url 'academics:report_card_list' %}?term={{ term.id }}"
+               style="background:#fff;
+                      color:#1f2a5e">Back</a>
+            <small>{{ arm }} · {{ term }}. In the print window choose <b>Save as PDF</b>, paper <b>A4</b>, margins <b>None</b> and scale <b>100%</b>. Every student starts on a new page.</small>
+        </div>
+        {{ pages }}
+        <script>
+(function(){
+ function fit(){var w=window.innerWidth;document.querySelectorAll('.rpt').forEach(function(p){p.style.zoom=w<830?(w-16)/794:1});}
+ fit();addEventListener('resize',fit);
+ addEventListener('beforeprint',function(){document.querySelectorAll('.rpt').forEach(function(p){p.style.zoom=1});});
+ addEventListener('afterprint',fit);
+})();
+        </script>
+    </body>
+</html>

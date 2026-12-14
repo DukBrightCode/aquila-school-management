@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Terminal Report - {{ student.full_name }}</title>
+        <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&display=swap"
+              rel="stylesheet">
+        {% include "academics/_report_full_styles.html" %}
+    </head>
+    <body>
+        <div class="bar no-print">
+            <button type="button" onclick="window.print()">Print / Save as PDF</button>
+            <select onchange="if(this.value){location=this.value}">
+                <option value="{% url 'academics:report_card' student.id term.id 'MID_TERM' 'full' %}">Mid-Term Exam</option>
+                <option value="{% url 'academics:report_card' student.id term.id 'FULL_TERM' 'full' %}"
+                        selected>Full-Term Exam</option>
+            </select>
+            {% if can_email %}<a href="{% url 'academics:send_single_result_email' student.id term.id %}"
+                                 style="background:#1b7a43;
+                                        border-color:#1b7a43">Send Email</a>{% endif %}
+            <a href="{% url 'academics:report_card_list' %}"
+               style="background:#fff;
+                      color:#1f2a5e">Back</a>
+            <small>In the print window choose <b>Save as PDF</b>, paper <b>A4</b>, margins <b>None</b> and scale <b>100%</b>.</small>
+        </div>
+        {% include "academics/_report_page_full.html" %}
+        <script>
+(function(){
+ function fit(){var w=window.innerWidth;document.querySelectorAll('.rpt').forEach(function(p){p.style.zoom=w<830?(w-16)/794:1});}
+ fit();addEventListener('resize',fit);
+ addEventListener('beforeprint',function(){document.querySelectorAll('.rpt').forEach(function(p){p.style.zoom=1});});
+ addEventListener('afterprint',fit);
+ {% if request.GET.print %}addEventListener('load',function(){setTimeout(function(){window.print();},500);});{% endif %}
+})();
+        </script>
+    </body>
+</html>

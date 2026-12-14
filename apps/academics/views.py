@@ -20,6 +20,7 @@ from django.template.loader import render_to_string
 from django.core.mail import EmailMessage
 from django.utils.text import slugify
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 from django.db.models import Avg
 
 
@@ -34,6 +35,11 @@ from apps.students.models import Student
 from apps.academics.models import AssessmentType, Score, ResultRelease, Skill, StudentSkillRating, PredefinedRemark, StudentReportRemark
 from apps.academics.services.result_mailer import build_report_card_context, send_result_email
 from apps.academics.streams import students_taking, StudentElective, arm_subjects
+
+from apps.academics.services.result_mailer import (
+    build_report_card_context, report_template_for, send_result_email,
+)
+
 from apps.academics.permissions import (
     class_access_error,
     is_admin,
@@ -402,7 +408,7 @@ def report_card(request, student_id: int, term_id: int, report_type: str = 'full
     context['exam_type'] = exam_type
     context['can_email'] = is_admin(request.user)   # template hides Send Email unless True
  
-    return render(request, "academics/report_card.html", context)
+    return render(request, report_template_for(exam_type), context)
 
 
 # ----------------------------------------------------------------------
@@ -461,7 +467,12 @@ def generate_report_card_pdf(request, student_id: int, term_id: int, report_type
     if error:
         messages.error(request, error)
         return redirect("academics:report_card_list")
- 
+    if exam_type == "FULL_TERM":
+        url = reverse("academics:report_card", kwargs={
+            "student_id": student_id, "term_id": term_id,
+            "exam_type": exam_type, "report_type": report_type,
+        })
+        return redirect(f"{url}?print=1")          # opens the report and the browser's Save as PDF window
     pdf_bytes = _render_report_card_pdf(request, student, term_id, report_type, exam_type)
     filename = f"Report_Card_{student.admission_number}_Term_{term_id}_{report_type}.pdf".replace("/", "-")
     return pdf_file_response(pdf_bytes, filename)
@@ -685,6 +696,10 @@ def class_report_cards_pdf(request, class_arm_id: int, term_id: int, exam_type: 
  
     arm = get_object_or_404(ClassArm.objects.select_related("class_level"), id=class_arm_id)
     get_object_or_404(Term, id=term_id)
+
+    if exam_type == "FULL_TERM":
+        return redirect("academics:class_report_cards_print",
+                        class_arm_id=class_arm_id, term_id=term_id, exam_type=exam_type)
  
     error = class_access_error(request.user, arm.id, term_id, exam_type)
     if error:
@@ -1155,4 +1170,47 @@ def class_electives(request):
 
     return render(request, "academics/class_electives.html", {
         "arms": arms, "arm": arm, "electives": electives, "headers": headers, "rows": rows,
+    })
+    
+@role_required("TEACHER", "ADMIN")
+@require_GET
+def class_report_cards_print(request, class_arm_id: int, term_id: int, exam_type: str):
+    """
+    Every student's Full-Term report on one page, one report per A4 sheet, ready for
+    the browser's Print / Save as PDF. Admins: any class. Class teachers: own class, once released.
+    """
+    if exam_type != "FULL_TERM":
+        raise Http404("The print-all page is for Full Term reports.")
+
+    arm = get_object_or_404(ClassArm.objects.select_related("class_level"), id=class_arm_id)
+    term = get_object_or_404(Term.objects.select_related("session"), id=term_id)
+
+    error = class_access_error(request.user, arm.id, term.id, exam_type)
+    if error:
+        messages.error(request, error)
+        return redirect("academics:report_card_list")
+
+    students = list(
+        Student.objects.filter(current_class_arm=arm)
+        .select_related("current_class_level", "current_class_arm", "stream")
+        .order_by("last_name", "first_name")
+    )
+    remarks = {r.student_id: r for r in StudentReportRemark.objects.filter(student__in=students, term=term)}
+    logo_url = request.build_absolute_uri(static("src/images/logo.jpg"))
+
+    cache = {}       # class figures are worked out once, not once per student
+    pages = []
+    for student in students:
+        context = build_report_card_context(
+            student, term, logo_url=logo_url, report_type="full", exam_type=exam_type, cache=cache
+        )
+        context["report_remark"] = remarks.get(student.id)
+        context["today_date"] = timezone.now().date()
+        pages.append(render_to_string("academics/_report_page_full.html", context, request=request))
+
+    return render(request, "academics/class_report_cards_print.html", {
+        "pages": mark_safe("".join(pages)),
+        "arm": arm,
+        "term": term,
+        "count": len(pages),
     })

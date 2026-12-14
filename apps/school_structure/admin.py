@@ -16,9 +16,11 @@ class AcademicSessionAdmin(admin.ModelAdmin):
 
 @admin.register(Term)
 class TermAdmin(admin.ModelAdmin):
-    list_display = ("name", "session", "is_current", "created_at")
-    list_filter = ("is_current", "session", "name")
-    search_fields = ("session__name",)
+    list_display = ("name", "session", "start_date", "end_date", "next_term_begins", "is_current")
+    list_editable = ("start_date", "end_date", "next_term_begins", "is_current")
+    list_filter = ("session", "name", "is_current")
+    search_fields = ("name", "session__name")
+    ordering = ("-session__name", "name")
 
 
 @admin.register(ClassLevel)

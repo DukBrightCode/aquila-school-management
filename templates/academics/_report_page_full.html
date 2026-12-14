@@ -1,0 +1,119 @@
+<div class="rpt">
+    <div class="deco d-tlg"></div>
+    <div class="deco d-tln"></div>
+    <div class="deco d-brg"></div>
+    <div class="deco d-brn"></div>
+    <div class="frame"></div>
+    <div class="in">
+        <div class="hdr">
+            <img class="logo"
+                 src="{{ logo_url }}"
+                 alt="School logo"
+                 onerror="this.style.visibility='hidden'">
+            <div class="sch">
+                <h1>{{ school_name }}</h1>
+                <p>
+                    Plot 110, N Crescent, By St. Martin Catholic Church Junction,
+                    <br>
+                    Beside Christ Embassy, FHA, Lugbe, Kapwa, FCT, Abuja.
+                </p>
+            </div>
+            <div class="photo"><small>STUDENT<br>PHOTO</small>{% if student.photo %}<img src="{{ student.photo.url }}"
+                                                                                         alt="Student photo"
+                                                                                         onerror="this.style.display='none'">{% endif %}</div>
+        </div>
+        <div class="rib"><i></i><b>TERMINAL REPORT</b><i></i></div>
+        <div class="info">
+            <div class="boxes">
+                <div class="bx s7"><span>Student:</span><b>{{ student.full_name }}</b></div>
+                <div class="bx s5"><span>Session/Term:</span><b>{{ term.session.name }} {{ term.get_name_display }}</b></div>
+                <div class="bx s3"><span>Adm. no.:</span><b>{{ student.admission_number }}</b></div>
+                <div class="bx s2"><span>Gender:</span><b>{{ student.get_gender_display }}</b></div>
+                <div class="bx s3"><span>Resumption date:</span><b>{% if resumption_date %}{{ resumption_date|date:"d-m-Y" }}{% else %}-{% endif %}</b></div>
+                <div class="bx s2"><span>Class:</span><b>{{ student.current_class_level.name }}{% if student.current_class_arm %} - Arm {{ student.current_class_arm.name }}{% endif %}</b></div>
+                <div class="bx s2"><span>No. in class:</span><b>{{ total_students|default_if_none:"-" }}</b></div>
+                <div class="bx s3"><span>Total obtainable:</span><b>{{ total_obtainable|floatformat:"-2" }}</b></div>
+                <div class="bx s3"><span>Total obtained:</span><b>{{ total_obtained|floatformat:"-2" }}</b></div>
+                <div class="bx s3"><span>Highest in class:</span><b>{% if highest_in_class is not None %}{{ highest_in_class|floatformat:"-2" }}{% else %}-{% endif %}</b></div>
+                <div class="bx s3"><span>Lowest in class:</span><b>{% if lowest_in_class is not None %}{{ lowest_in_class|floatformat:"-2" }}{% else %}-{% endif %}</b></div>
+            </div>
+            <div class="att">
+                <h3>ATTENDANCE</h3>
+                <div>Times Opened: <b>{% if attendance.opened is not None %}{{ attendance.opened }}{% else %}-{% endif %}</b></div>
+                <div>Present: <b>{% if attendance.present is not None %}{{ attendance.present }}{% else %}-{% endif %}</b></div>
+                <div>Absent: <b>{% if attendance.absent is not None %}{{ attendance.absent }}{% else %}-{% endif %}</b></div>
+                <div>Rate: <b>{% if attendance.rate is not None %}{{ attendance.rate }}%{% else %}-{% endif %}</b></div>
+            </div>
+        </div>
+        <table class="t{% if results_table|length > 15 %} dense{% endif %}">
+            <thead>
+                <tr>
+                    <th>SUBJECTS</th>
+                    {% for col in columns %}<th>{{ col.label }}<br>({{ col.weight|floatformat:"-2" }}%)</th>{% endfor %}
+                    <th>
+                        Total
+                        <br>
+                        ({{ out_of|floatformat:"-2" }}%)
+                    </th>
+                    <th>Grade</th>
+                    {% if show_position %}<th>Sub<br>Position</th>{% endif %}
+                    <th>
+                        Class
+                        <br>
+                        MAX
+                    </th>
+                    <th>
+                        Class
+                        <br>
+                        MIN
+                    </th>
+                    <th>
+                        Class
+                        <br>
+                        AVG
+                    </th>
+                    <th>REMARK</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in results_table %}
+                    <tr>
+                        <td>{{ row.subject }}</td>
+                        {% for cell in row.cells %}<td>{% if cell is None %}-{% else %}{{ cell|floatformat:"-2" }}{% endif %}</td>{% endfor %}
+                        <td class="b">{% if row.has_scores %}{{ row.total_score|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                        <td class="b">{{ row.grade_letter }}</td>
+                        {% if show_position %}<td>{% if row.sub_position is not None %}{{ row.sub_position }}{% else %}-{% endif %}</td>{% endif %}
+                        <td>{% if row.class_max is not None %}{{ row.class_max|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                        <td>{% if row.class_min is not None %}{{ row.class_min|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                        <td>{% if row.class_avg is not None %}{{ row.class_avg|floatformat:"-2" }}{% else %}-{% endif %}</td>
+                        <td>{{ row.remark }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="key"><span><b>KEY TO ABBREVIATION:</b> Sub - Subject, <b>CA</b> - Continuous Assessment, <b>MAX</b> - Maximum, <b>MIN</b> - Minimum, <b>AVG</b> - Average</span>{% if show_position %}<span class="pill">Class Position: {{ position|default:"N/A" }}</span>{% endif %}</div>
+        <div class="rate">
+            <div>
+                <h4><span>Affective</span><span>Rating</span></h4>
+                <div class="cols">{% for s in affective %}<div class="ri"><span>{{ s.name }}</span><i></i><b>{% if s.rating %}{{ s.rating }}{% else %}-{% endif %}</b></div>{% endfor %}</div></div>
+            <div>
+                <h4><span>Psychomotor</span><span>Rating</span></h4>
+                {% for s in psychomotor %}<div class="ri"><span>{{ s.name }}</span><i></i><b>{% if s.rating %}{{ s.rating }}{% else %}-{% endif %}</b></div>{% endfor %}</div>
+        </div>
+        <div class="avg">
+            <div class="l">
+                <div><b>Student's Average Performance (%):</b><span class="badge">{{ overall_average }}%</span></div>
+                <div><b>Class Teacher's Comment:</b> {{ report_remark.teacher_remark|default:"-" }}</div>
+                <div><b>Head of School's Comment:</b> {{ report_remark.principal_remark|default:"-" }}</div>
+            </div>
+            <div class="sig">
+                {% if head_of_school.signature_data %}
+                    <img src="{{ head_of_school.signature_data }}" alt="Signature">
+                {% endif %}
+                <div class="ln">{{ head_of_school.name|default:"Head of School" }}</div>
+                <div>({{ head_of_school.title|default:"Head of School" }})</div>
+            </div>
+        </div>
+        <div class="bot"><b>Key to Rating:</b> &nbsp;5 - Excellent, &nbsp;4 - Very Good, &nbsp;3 - Good, &nbsp;2 - Fair, &nbsp;1 - Poor</div>
+    </div>
+</div>
