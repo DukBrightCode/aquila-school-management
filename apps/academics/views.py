@@ -21,23 +21,32 @@ from django.core.mail import EmailMessage
 from django.utils.text import slugify
 from django.utils import timezone
 from django.utils.safestring import mark_safe
-from django.db.models import Avg
+from django.db.models import Avg, Count, Q, F
 
 
 from .models import StudentReportRemark, PredefinedRemark, Skill, StudentSkillRating
 from .permissions import scoreable_arms, offered_subjects, scoreable_subjects
 
 
-
+from apps.attendance.summary import PRESENT_STATUSES
 from apps.accounts.permissions import role_required
 from apps.school_structure.models import ClassArm, Subject, Term, Stream
 from apps.students.models import Student
 from apps.academics.models import AssessmentType, Score, ResultRelease, Skill, StudentSkillRating, PredefinedRemark, StudentReportRemark
 from apps.academics.services.result_mailer import build_report_card_context, send_result_email
 from apps.academics.streams import students_taking, StudentElective, arm_subjects
-
+from apps.academics.permissions import is_admin, scoreable_arms
 from apps.academics.services.result_mailer import (
-    build_report_card_context, report_template_for, send_result_email,
+    build_report_card_context, 
+    report_template_for, 
+    send_result_email,
+)
+
+from apps.attendance.models import (
+    AttendanceRecord, 
+    ClassTermAttendance, 
+    DailyAttendance, 
+    StudentTermAttendance,
 )
 
 from apps.academics.permissions import (
@@ -55,12 +64,158 @@ from utils.pdf_generator import render_html_to_pdf, pdf_file_response
 logger = logging.getLogger(__name__)
 
 
-# ----------------------------------------------------------------------
-# STAGE 6B VIEWS
-# ----------------------------------------------------------------------
+
 
 EXAM_TYPES = ("MID_TERM", "FULL_TERM")
+MAX_SCHOOL_DAYS = 366
  
+MAX_SCHOOL_DAYS = 366
+
+
+@role_required("TEACHER", "ADMIN")
+def class_term_attendance(request):
+    """
+    The class teacher types, for a term: how many times school opened for the class, and how many
+    times each student was present. Absent and the rate are worked out. Anything left blank falls
+    back to the daily attendance marked inside the term's dates.
+    Class teachers can do this only for the classes they lead.
+    """
+    user = request.user
+    if is_admin(user):
+        arms = ClassArm.objects.select_related("class_level")
+    else:
+        teacher = getattr(user, "teacher_profile", None)
+        arms = scoreable_arms(teacher) if teacher else ClassArm.objects.none()
+
+    terms = Term.objects.select_related("session").order_by("-is_current", "-id")
+
+    data = request.POST if request.method == "POST" else request.GET
+    arm_param, term_param = data.get("arm", ""), data.get("term", "")
+    arm = arms.filter(pk=arm_param).first() if arm_param.isdigit() else None
+    if arm is None and not arm_param and arms.count() == 1:
+        arm = arms.first()
+    term = terms.filter(pk=term_param).first() if term_param.isdigit() else None
+    term = term or terms.filter(is_current=True).first() or terms.first()
+
+    students = []
+    if arm:
+        students = list(Student.objects.filter(current_class_arm=arm).order_by("last_name", "first_name"))
+
+    typed_class = None
+    typed_present = {}
+    if arm and term:
+        typed_class = ClassTermAttendance.objects.filter(class_arm=arm, term=term).first()
+        typed_present = {
+            r.student_id: r
+            for r in StudentTermAttendance.objects.filter(student__in=students, term=term)
+        }
+
+    # hints counted from the daily attendance marked inside the term's dates
+    hint_opened, hint_present = None, {}
+    if arm and term and term.start_date and term.end_date:
+        days = DailyAttendance.objects.filter(class_arm=arm, date__range=(term.start_date, term.end_date))
+        marked = days.count()
+        if marked:
+            hint_opened = marked
+            counts = (
+                AttendanceRecord.objects.filter(daily_attendance__in=days, status__in=PRESENT_STATUSES)
+                .values("student_id").annotate(n=Count("id"))
+            )
+            hint_present = {c["student_id"]: c["n"] for c in counts}
+
+    errors = []
+    posted = None
+
+    # ---------------------------------------------------------------- save
+    if request.method == "POST":
+        if not (arm and term):
+            messages.error(request, "Please choose a class and a term.")
+            return redirect("academics:class_term_attendance")
+
+        new_opened = typed_class.times_opened if typed_class else None
+        if "times_opened" in request.POST:
+            raw = request.POST["times_opened"].strip()
+            if raw == "":
+                new_opened = None
+            elif raw.isdigit() and int(raw) <= MAX_SCHOOL_DAYS:
+                new_opened = int(raw)
+            else:
+                errors.append(f"Times opened must be a whole number from 0 to {MAX_SCHOOL_DAYS}.")
+        effective_opened = new_opened if new_opened is not None else hint_opened
+
+        new_present = {}                                  # student_id -> number, or None to clear
+        for st in students:
+            key = f"p_{st.id}"
+            if key not in request.POST:
+                continue                                  # not on the page: leave as it is
+            raw = request.POST[key].strip()
+            if raw == "":
+                new_present[st.id] = None
+            elif raw.isdigit() and int(raw) <= MAX_SCHOOL_DAYS:
+                value = int(raw)
+                if effective_opened is not None and value > effective_opened:
+                    errors.append(f"{st.full_name}: present ({value}) cannot be more than times opened ({effective_opened}).")
+                else:
+                    new_present[st.id] = value
+            else:
+                errors.append(f"{st.full_name}: present must be a whole number.")
+
+        if errors:
+            for e in errors[:8]:
+                messages.error(request, e)
+            posted = request.POST                         # show what they typed so nothing is lost
+        else:
+            to_create, to_update, to_delete = [], [], []
+            for sid, value in new_present.items():
+                current = typed_present.get(sid)
+                if value is None:
+                    if current:
+                        to_delete.append(current.pk)
+                elif current:
+                    if current.times_present != value:
+                        current.times_present = value
+                        to_update.append(current)
+                else:
+                    to_create.append(StudentTermAttendance(student_id=sid, term=term, times_present=value))
+
+            with transaction.atomic():
+                if "times_opened" in request.POST:
+                    if new_opened is None:
+                        ClassTermAttendance.objects.filter(class_arm=arm, term=term).delete()
+                    else:
+                        ClassTermAttendance.objects.update_or_create(
+                            class_arm=arm, term=term, defaults={"times_opened": new_opened}
+                        )
+                if to_delete:
+                    StudentTermAttendance.objects.filter(pk__in=to_delete).delete()
+                if to_create:
+                    StudentTermAttendance.objects.bulk_create(to_create)
+                if to_update:
+                    StudentTermAttendance.objects.bulk_update(to_update, ["times_present"])
+
+            messages.success(request, f"Attendance saved for {arm}.")
+            return redirect(f"{reverse('academics:class_term_attendance')}?arm={arm.id}&term={term.id}")
+
+    # ---------------------------------------------------------------- show
+    if posted is not None:
+        opened_value = posted.get("times_opened", "")
+    else:
+        opened_value = typed_class.times_opened if typed_class else ""
+
+    rows = []
+    for st in students:
+        if posted is not None:
+            value = posted.get(f"p_{st.id}", "")
+        else:
+            value = typed_present[st.id].times_present if st.id in typed_present else ""
+        rows.append({"student": st, "value": value, "hint": hint_present.get(st.id) if hint_opened else None})
+
+    return render(request, "academics/class_term_attendance.html", {
+        "arms": arms, "terms": terms, "arm": arm, "term": term, "rows": rows,
+        "opened_value": opened_value, "hint_opened": hint_opened,
+        "has_term_dates": bool(term and term.start_date and term.end_date),
+    })
+
  
 def _score_entry_access(user, class_arm_id, subject_id=None):
     """

@@ -242,6 +242,24 @@
                         </div>
                     </div>
                 </a>
+                <!-- Term Attendance: add next to the other quick link cards -->
+                <a href="{% url 'academics:class_term_attendance' %}"
+                   class="block p-4 border border-gray-200 rounded-lg hover:border-indigo-500 hover:shadow-md transition-all">
+                    <div class="flex items-center space-x-3">
+                        <div class="flex-shrink-0">
+                            <svg class="h-6 w-6 text-indigo-600"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900">Term Attendance</h4>
+                            <p class="text-xs text-gray-500">Times opened and present</p>
+                        </div>
+                    </div>
+                </a>
             </div>
         </div>
         <!-- Summary Metrics -->

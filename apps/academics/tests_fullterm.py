@@ -105,14 +105,14 @@ class FullTermTests(TestCase):
         self.assertEqual(ctx["resumption_date"], date(2027, 1, 11))
         self.assertEqual(len(ctx["columns"]), 4)
 
-    def test_sub_positions_hidden_when_class_position_is_switched_off(self):
+    def test_switching_class_position_off_keeps_the_sub_positions(self):
         self.arm.show_position = False
         self.arm.save()
         ctx = build_report_card_context(self.a.id, self.term.id, exam_type="FULL_TERM")
         row = ctx["results_table"][0]
-        self.assertIsNone(row["sub_position"])
-        self.assertIsNone(ctx["position"])
-        self.assertEqual(row["class_max"], 90)            # class figures still show
+        self.assertIsNone(ctx["position"])                # the overall class position is hidden
+        self.assertEqual(row["sub_position"], 1)          # each subject's position stays
+        self.assertEqual(row["class_max"], 90)            # and so do the class figures
 
     def test_mid_term_context_has_no_full_term_extras(self):
         ctx = build_report_card_context(self.a.id, self.term.id, exam_type="MID_TERM")
@@ -141,25 +141,29 @@ class FullTermTests(TestCase):
         self.assertEqual(ctx["head_of_school"], second)
 
     # ---- the new design and the class cache
-    def test_new_design_renders_with_the_report_data(self):
+    @staticmethod
+    def squash(text):
+        """Whitespace-insensitive comparison: a code formatter may move line breaks inside the template."""
+        import re
+        return re.sub(r"\s+", "", text)
+
+    def render_page(self):
         from django.template.loader import render_to_string
         ctx = build_report_card_context(self.a.id, self.term.id, logo_url="/static/logo.jpg", exam_type="FULL_TERM")
-        html = render_to_string("academics/_report_page_full.html", ctx)
-        self.assertIn("TERMINAL REPORT", html)
-        self.assertIn("Mathematics", html)
-        self.assertIn("Sub<br>Position", html)
-        self.assertIn("Class Position:", html)
-        self.assertIn("11-01-2027", html)
+        return self.squash(render_to_string("academics/_report_page_full.html", ctx))
 
-    def test_new_design_hides_position_when_switched_off(self):
-        from django.template.loader import render_to_string
+    def test_new_design_renders_with_the_report_data(self):
+        html = self.render_page()
+        for text in ("TERMINAL REPORT", "Mathematics", "Sub<br>Position", "Class Position:", "11-01-2027"):
+            self.assertIn(self.squash(text), html)
+
+    def test_new_design_hides_only_the_class_position_when_switched_off(self):
         self.arm.show_position = False
         self.arm.save()
-        ctx = build_report_card_context(self.a.id, self.term.id, logo_url="/static/logo.jpg", exam_type="FULL_TERM")
-        html = render_to_string("academics/_report_page_full.html", ctx)
-        self.assertNotIn("Sub<br>Position", html)
-        self.assertNotIn("Class Position:", html)
-        self.assertIn("Class<br>MAX", html)               # the class figures stay
+        html = self.render_page()
+        self.assertNotIn(self.squash("Class Position:"), html)    # the overall position pill goes
+        self.assertIn(self.squash("Sub<br>Position"), html)       # the sub-position column stays
+        self.assertIn(self.squash("Class<br>MAX"), html)          # and so do the class figures
 
     def test_class_positions(self):
         positions, total = class_positions(self.arm, self.term, "FULL_TERM")

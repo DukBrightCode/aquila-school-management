@@ -21,7 +21,6 @@ from apps.academics.streams import subjects_for_student
 from apps.attendance.summary import term_attendance
 
 
-
 from apps.academics.services.grade_calculator import calculate_term_result
 from utils.pdf_generator import render_html_to_pdf
 
@@ -122,9 +121,10 @@ def build_report_card_context(student, term, *, logo_cid=None, logo_url=None, re
             row["class_max"] = subject_stats["max"] if subject_stats else None
             row["class_min"] = subject_stats["min"] if subject_stats else None
             row["class_avg"] = subject_stats["avg"] if subject_stats else None
+            # The class-position switch hides only the overall class position, never this one.
             row["sub_position"] = (
                 subject_stats["positions"].get(student.id)
-                if (subject_stats and show_position and res["has_scores"]) else None
+                if (subject_stats and res["has_scores"]) else None
             )
 
         results_table.append(row)

@@ -37,5 +37,7 @@ urlpatterns = [
     path("electives/class/", views.class_electives, name="class_electives"),
     path("class-results/<int:class_arm_id>/<int:term_id>/<str:exam_type>/print/",
          views.class_report_cards_print, name="class_report_cards_print"),
+    path("term-attendance/", views.class_term_attendance, name="class_term_attendance"),
+
 ]
     

@@ -56,7 +56,11 @@
                         ({{ out_of|floatformat:"-2" }}%)
                     </th>
                     <th>Grade</th>
-                    {% if show_position %}<th>Sub<br>Position</th>{% endif %}
+                    <th>
+                        Sub
+                        <br>
+                        Position
+                    </th>
                     <th>
                         Class
                         <br>
@@ -82,7 +86,7 @@
                         {% for cell in row.cells %}<td>{% if cell is None %}-{% else %}{{ cell|floatformat:"-2" }}{% endif %}</td>{% endfor %}
                         <td class="b">{% if row.has_scores %}{{ row.total_score|floatformat:"-2" }}{% else %}-{% endif %}</td>
                         <td class="b">{{ row.grade_letter }}</td>
-                        {% if show_position %}<td>{% if row.sub_position is not None %}{{ row.sub_position }}{% else %}-{% endif %}</td>{% endif %}
+                        <td>{% if row.sub_position is not None %}{{ row.sub_position }}{% else %}-{% endif %}</td>
                         <td>{% if row.class_max is not None %}{{ row.class_max|floatformat:"-2" }}{% else %}-{% endif %}</td>
                         <td>{% if row.class_min is not None %}{{ row.class_min|floatformat:"-2" }}{% else %}-{% endif %}</td>
                         <td>{% if row.class_avg is not None %}{{ row.class_avg|floatformat:"-2" }}{% else %}-{% endif %}</td>
